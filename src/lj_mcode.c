@@ -322,6 +322,28 @@ fail:
   if (!J->mcarea) {  /* Switch to a new range now. */
     void *p;
   newrange:
+#if LJ_TARGET_ARM64
+    if (J->mcmin && !J->mcmax) {
+      uintptr_t old_min = J->mcmin;
+      uintptr_t old_max = old_min + MCODE_RANGE64;
+      for (j = 0; j < 8; j++) {
+        uintptr_t span = (uintptr_t)(j + 1) * (MCODE_RANGE64 + 0x10000u);
+        uintptr_t probe = (lj_prng_u64(&J2G(J)->prng) & 1)
+          ? old_max + span
+          : old_min - span;
+        probe = (probe + 0xffffu) & ~(uintptr_t)0xffffu;
+        p = mcode_alloc_at(probe, sz, MCPROT_GEN);
+        if (p) {
+          uintptr_t addr = (uintptr_t)p;
+          if (addr < old_min || addr + sz > old_max) {
+            mcode_setrange(J, addr + (sz >> 1));
+            return p;
+          }
+          mcode_free(p, sz);
+        }
+      }
+    }
+#endif
     p = mcode_alloc_at(0, sz, MCPROT_GEN);
     if (p) {
       mcode_setrange(J, (uintptr_t)p + (sz >> 1));
